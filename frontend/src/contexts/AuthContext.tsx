@@ -6,7 +6,7 @@ interface AuthContextData {
   token: string | null;
   loading: boolean;
   login: (email: string, senha: string) => Promise<{ user: User }>;
-  register: (nome: string, email: string, senha: string, telefone?: string) => Promise<{ codeSentTo: string }>;
+  register: (nome: string, email: string, senha: string, telefone?: string, inviteToken?: string) => Promise<{ codeSentTo: string }>;
   verifyRegistration: (email: string, codigo: string) => Promise<void>;
   resendRegistrationCode: (email: string) => Promise<{ codeSentTo: string }>;
   logout: () => Promise<void>;
@@ -49,8 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { user };
   }
 
-  async function register(nome: string, email: string, senha: string, telefone?: string) {
-    const response = await authApi.register({ nome, email, senha, telefone });
+  async function register(nome: string, email: string, senha: string, telefone?: string, inviteToken?: string) {
+    const response = await authApi.register({ nome, email, senha, telefone, inviteToken });
     return { codeSentTo: response.codeSentTo };
   }
 

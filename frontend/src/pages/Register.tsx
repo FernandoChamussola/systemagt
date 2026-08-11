@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,17 +17,19 @@ export default function Register() {
   const [telefone, setTelefone] = useState('');
   const [codigo, setCodigo] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
+  const [inviteToken, setInviteToken] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const { register, verifyRegistration, resendRegistrationCode } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function handleSubmitForm(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
 
     try {
-      const response = await register(nome, email, senha, telefone || undefined);
+      const response = await register(nome, email, senha, telefone || undefined, inviteToken);
       setMaskedEmail(response.codeSentTo);
       setStep('code');
       toast({
@@ -88,6 +90,14 @@ export default function Register() {
     }
   }
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const invite = params.get('invite');
+    if (invite) {
+      setInviteToken(invite);
+    }
+  }, [location.search]);
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
       <div className="w-full max-w-md">
@@ -109,6 +119,11 @@ export default function Register() {
 
           {step === 'form' && (
             <form onSubmit={handleSubmitForm} className="space-y-4">
+              {inviteToken && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  Cadastro via convite detectado. O link é válido por 7 dias.
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="nome">Nome completo</Label>
                 <div className="relative">

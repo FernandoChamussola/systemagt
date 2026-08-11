@@ -70,6 +70,38 @@ export async function createDebt(req: AuthRequest, res: Response) {
       },
     });
 
+    const invitationToReward = await prisma.invitation.findFirst({
+      where: {
+        usedById: req.userId!,
+        rewardGranted: false,
+      },
+      orderBy: {
+        usedAt: 'desc',
+      },
+    });
+
+    if (invitationToReward) {
+      const inviter = await prisma.user.findUnique({
+        where: { id: invitationToReward.inviterId },
+      });
+
+      if (inviter) {
+        const now = new Date();
+        const currentEnd = inviter.trialEndsAt && inviter.trialEndsAt > now ? inviter.trialEndsAt : now;
+        const newTrialEndsAt = new Date(currentEnd.getTime() + 14 * 24 * 60 * 60 * 1000);
+
+        await prisma.user.update({
+          where: { id: inviter.id },
+          data: { trialEndsAt: newTrialEndsAt },
+        });
+
+        await prisma.invitation.update({
+          where: { id: invitationToReward.id },
+          data: { rewardGranted: true },
+        });
+      }
+    }
+
     return res.status(201).json({ debt });
   } catch (error) {
     if (error instanceof z.ZodError) {

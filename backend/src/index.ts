@@ -14,6 +14,7 @@ import adminRoutes from './routes/admin';
 import systemNoticeRoutes from './routes/systemNoticeRoutes';
 import surveyRoutes from './routes/surveyRoutes';
 import retrospectiveRoutes from './routes/retrospectiveRoutes';
+import invitationRoutes from './routes/invitationRoutes';
 import { iniciarCronNotificacoes } from './services/notificationCron';
 import { iniciarCronStatusDividas } from './services/debtStatusCron';
 
@@ -58,6 +59,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/system-notices', systemNoticeRoutes);
 app.use('/api/survey', surveyRoutes);
 app.use('/api/retrospective', retrospectiveRoutes);
+app.use('/api/invitations', invitationRoutes);
 
 app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando na porta ${PORT}`);

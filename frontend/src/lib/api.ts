@@ -18,6 +18,20 @@ export interface User {
   email: string;
   telefone?: string;
   role?: 'USER' | 'ADMIN';
+  trialEndsAt?: string;
+}
+
+export interface Invitation {
+  id: string;
+  token: string;
+  inviterId: string;
+  usedById?: string;
+  createdByIp?: string;
+  usedByIp?: string;
+  expiresAt: string;
+  usedAt?: string;
+  rewardGranted: boolean;
+  createdAt: string;
 }
 
 export interface AuthResponse {
@@ -45,7 +59,7 @@ export interface RegisterResponse {
 }
 
 export const authApi = {
-  register: async (data: { nome: string; email: string; senha: string; telefone?: string }): Promise<RegisterResponse> => {
+  register: async (data: { nome: string; email: string; senha: string; telefone?: string; inviteToken?: string }): Promise<RegisterResponse> => {
     const response = await api.post('/auth/register', data);
     return response.data;
   },
@@ -205,6 +219,18 @@ export interface Debt {
   pagamentos?: Payment[];
   garantias?: Collateral[];
 }
+
+export const invitationApi = {
+  create: async (): Promise<{ invitation: Invitation }> => {
+    const response = await api.post('/invitations', {});
+    return response.data;
+  },
+
+  list: async (): Promise<{ invitations: Invitation[] }> => {
+    const response = await api.get('/invitations');
+    return response.data;
+  },
+};
 
 export const debtApi = {
   create: async (data: {

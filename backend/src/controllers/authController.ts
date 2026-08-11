@@ -16,6 +16,7 @@ const registerSchema = z.object({
   email: z.string().email('Email inválido'),
   senha: z.string().min(6, 'Senha deve ter no mínimo 6 caracteres'),
   telefone: z.string().optional(),
+  inviteToken: z.string().optional(),
 });
 
 const loginSchema = z.object({
@@ -55,9 +56,22 @@ function maskEmail(email: string): string {
   return localPart.slice(0, 2) + '***' + '@' + domain;
 }
 
+function normalizeIp(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  const raw = ip.split(',')[0].trim();
+  return raw.replace(/^::ffff:/, '');
+}
+
+function getClientIp(req: Request): string | null {
+  const forwarded = req.headers['x-forwarded-for'] as string | undefined;
+  const ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
+  return normalizeIp(ip);
+}
+
 export async function register(req: Request, res: Response) {
   try {
-    const { nome, email, senha, telefone } = registerSchema.parse(req.body);
+    const { nome, email, senha, telefone, inviteToken } = registerSchema.parse(req.body);
+    const clientIp = getClientIp(req);
 
     if (!isEmailConfigured()) {
       return res.status(503).json({
@@ -71,6 +85,29 @@ export async function register(req: Request, res: Response) {
 
     if (userExists) {
       return res.status(400).json({ error: 'Email já cadastrado' });
+    }
+
+    let invitation = null;
+    if (inviteToken) {
+      invitation = await prisma.invitation.findUnique({
+        where: { token: inviteToken },
+      });
+
+      if (!invitation) {
+        return res.status(400).json({ error: 'Convite inválido ou expirado.' });
+      }
+
+      if (invitation.usedAt) {
+        return res.status(400).json({ error: 'Convite já utilizado.' });
+      }
+
+      if (invitation.expiresAt < new Date()) {
+        return res.status(400).json({ error: 'Convite expirado.' });
+      }
+
+      if (invitation.createdByIp && clientIp && normalizeIp(invitation.createdByIp) === clientIp) {
+        return res.status(400).json({ error: 'Não é possível usar o próprio convite a partir do mesmo IP.' });
+      }
     }
 
     const recentPending = await prisma.pendingRegistration.findFirst({
@@ -109,6 +146,7 @@ export async function register(req: Request, res: Response) {
         telefone: telefoneFormatado,
         codigo,
         expiraEm: expiresAt,
+        invitationId: invitation?.id,
       },
     });
 
@@ -152,6 +190,9 @@ export async function verifyRegistration(req: Request, res: Response) {
         },
       },
       orderBy: { criadoEm: 'desc' },
+      include: {
+        invitation: true,
+      },
     });
 
     if (!pending) {
@@ -218,6 +259,7 @@ export async function verifyRegistration(req: Request, res: Response) {
         email: pending.email,
         senha: pending.senha,
         telefone: pending.telefone,
+        invitedById: pending.invitation?.inviterId || undefined,
       },
       select: {
         id: true,
@@ -226,6 +268,7 @@ export async function verifyRegistration(req: Request, res: Response) {
         telefone: true,
         role: true,
         criadoEm: true,
+        trialEndsAt: true,
       },
     });
 
@@ -233,6 +276,17 @@ export async function verifyRegistration(req: Request, res: Response) {
       where: { id: pending.id },
       data: { usado: true },
     });
+
+    if (pending.invitation) {
+      await prisma.invitation.update({
+        where: { id: pending.invitation.id },
+        data: {
+          usedById: user.id,
+          usedByIp: getClientIp(req) || undefined,
+          usedAt: new Date(),
+        },
+      });
+    }
 
     const token = await generateToken(user.id);
 
@@ -442,6 +496,7 @@ export async function me(req: AuthRequest, res: Response) {
         email: true,
         telefone: true,
         criadoEm: true,
+        trialEndsAt: true,
       },
     });
 

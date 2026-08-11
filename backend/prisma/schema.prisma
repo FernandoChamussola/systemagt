@@ -13,22 +13,47 @@ enum UserRole {
 }
 
 model User {
-  id        String   @id @default(uuid())
-  nome      String
-  email     String   @unique
-  senha     String
-  telefone  String?
-  role      UserRole @default(USER)
-  isActive  Boolean  @default(true) @map("is_active")
-  criadoEm  DateTime @default(now()) @map("criado_em")
-  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+  id            String   @id @default(uuid())
+  nome          String
+  email         String   @unique
+  senha         String
+  telefone      String?
+  role          UserRole @default(USER)
+  isActive      Boolean  @default(true) @map("is_active")
+  trialEndsAt   DateTime? @map("trial_ends_at")
+  invitedById   String?  @map("invited_by_id")
+  criadoEm      DateTime @default(now()) @map("criado_em")
+  atualizadoEm  DateTime @updatedAt @map("atualizado_em")
 
+  invitedBy      User?        @relation("UserInvites", fields: [invitedById], references: [id])
+  invitedUsers   User[]       @relation("UserInvites")
+  invitationsSent Invitation[] @relation("SentInvitations")
+  invitationsUsed Invitation[] @relation("UsedInvitations")
   devedores            Debtor[]
   dividas              Debt[]
   notificacoes         Notification[]
   passwordResetTokens  PasswordResetToken[]
 
   @@map("users")
+}
+
+model Invitation {
+  id           String   @id @default(uuid())
+  token        String   @unique
+  inviterId    String   @map("inviter_id")
+  usedById     String?  @map("used_by_id")
+  createdByIp  String?  @map("created_by_ip")
+  usedByIp     String?  @map("used_by_ip")
+  expiresAt    DateTime @map("expires_at")
+  usedAt       DateTime? @map("used_at")
+  rewardGranted Boolean  @default(false) @map("reward_granted")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  inviter      User     @relation("SentInvitations", fields: [inviterId], references: [id], onDelete: Cascade)
+  usedBy       User?    @relation("UsedInvitations", fields: [usedById], references: [id], onDelete: SetNull)
+  pendingRegistration PendingRegistration? @relation("InvitationToPendingRegistration")
+
+  @@map("invitations")
 }
 
 model Debtor {
@@ -146,16 +171,18 @@ model Notification {
 }
 
 model PendingRegistration {
-  id         String   @id @default(uuid())
-  nome       String
-  email      String   @unique
-  senha      String
-  telefone   String?
-  codigo     String
-  tentativas Int      @default(0)
-  usado      Boolean  @default(false)
-  expiraEm   DateTime @map("expira_em")
-  criadoEm   DateTime @default(now()) @map("criado_em")
+  id           String   @id @default(uuid())
+  nome         String
+  email        String   @unique
+  senha        String
+  telefone     String?
+  codigo       String
+  tentativas   Int      @default(0)
+  usado        Boolean  @default(false)
+  expiraEm     DateTime @map("expira_em")
+  invitationId String?  @unique @map("invitation_id")
+  invitation   Invitation? @relation("InvitationToPendingRegistration", fields: [invitationId], references: [id])
+  criadoEm     DateTime @default(now()) @map("criado_em")
 
   @@index([codigo])
   @@index([expiraEm])

@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { Invitation, invitationApi } from '@/lib/api';
 
 type UltimaConexao = {
   status: 'sucesso' | 'erro';
@@ -87,6 +88,9 @@ export default function Definicoes() {
   const [numero, setNumero] = useState('');
   const [status, setStatus] = useState<string>('verificando');
   const [qr, setQr] = useState<string | null>(null);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState('');
   const [ultimaConexao, setUltimaConexao] = useState<UltimaConexao | null>(null);
   const [modalAberto, setModalAberto] = useState(false);
@@ -240,6 +244,62 @@ export default function Definicoes() {
     setModalAberto(true);
   }
 
+  async function loadInvitations() {
+    setInviteError(null);
+    try {
+      const response = await invitationApi.list();
+      setInvitations(response.invitations);
+    } catch (error: any) {
+      console.error('Erro ao carregar convites:', error);
+      setInviteError('Não foi possível carregar os convites.');
+    }
+  }
+
+  async function createInvitation() {
+    setInviteLoading(true);
+    try {
+      const response = await invitationApi.create();
+      setToastMessage({
+        title: 'Convite criado',
+        description: 'Link de convite gerado com sucesso.',
+        type: 'success',
+      });
+      setInvitations((prev) => [response.invitation, ...prev]);
+    } catch (error: any) {
+      console.error('Erro ao criar convite:', error);
+      setToastMessage({
+        title: 'Erro ao criar convite',
+        description: error.response?.data?.error || 'Tente novamente.',
+        type: 'error',
+      });
+    } finally {
+      setInviteLoading(false);
+    }
+  }
+
+  function formatDateTime(date: string) {
+    return new Date(date).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function copyToClipboard(text: string) {
+    navigator.clipboard.writeText(text);
+    setToastMessage({
+      title: 'Link copiado',
+      description: 'O link de convite foi copiado para a área de transferência.',
+      type: 'success',
+    });
+  }
+
+  useEffect(() => {
+    loadInvitations();
+  }, []);
+
   function fecharModal() {
     setModalAberto(false);
     setTutorialSelecionado(null);
@@ -381,6 +441,95 @@ export default function Definicoes() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Convites */}
+      <div className="bg-card border border-border rounded-lg p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <Send className="w-5 h-5 text-blue-600" />
+              Convites de Registro
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Gere links válidos por 7 dias e acompanhe o uso dos convites.
+            </p>
+          </div>
+          <button
+            onClick={createInvitation}
+            disabled={inviteLoading}
+            className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 px-5 gap-2"
+          >
+            {inviteLoading ? 'Gerando...' : 'Gerar convite'}
+          </button>
+        </div>
+
+        {inviteError && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {inviteError}
+          </div>
+        )}
+
+        {invitations.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+            Nenhum convite gerado ainda. Clique em "Gerar convite" para criar um link único.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {invitations.map((invitation) => {
+              const inviteUrl = `${window.location.origin}/register?invite=${invitation.token}`;
+              const expired = new Date(invitation.expiresAt).getTime() < Date.now();
+
+              return (
+                <div key={invitation.id} className="rounded-2xl border border-border p-4 bg-background shadow-sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">
+                        Link de convite {invitation.usedById ? '(Usado)' : expired ? '(Expirado)' : '(Ativo)'}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Criado em {formatDateTime(invitation.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                        {expired ? 'Expirado' : invitation.usedAt ? 'Usado' : 'Válido'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(inviteUrl)}
+                        className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-2 text-xs font-medium transition-colors hover:bg-muted"
+                      >
+                        Copiar link
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                      <div className="font-semibold text-slate-900">URL</div>
+                      <div className="break-all mt-1 text-xs leading-5">{inviteUrl}</div>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                        <div className="font-semibold text-slate-900">Validade</div>
+                        <div className="mt-1 text-xs leading-5">
+                          {expired ? 'Expirado' : formatDateTime(invitation.expiresAt)}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                        <div className="font-semibold text-slate-900">Recompensa</div>
+                        <div className="mt-1 text-xs leading-5">
+                          {invitation.rewardGranted ? 'Concedida' : invitation.usedById ? 'Pendente' : 'Aguardando uso'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Conexão WhatsApp */}
