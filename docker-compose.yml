@@ -2,7 +2,6 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: systemagt-postgres
     restart: unless-stopped
     networks:
       - internal
@@ -20,25 +19,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      restart_policy:
+        condition: any
 
   whatsapp:
     image: systemagt-whatsapp:latest
     build:
       context: ./wts
       dockerfile: Dockerfile
-    container_name: systemagt-whatsapp
     restart: unless-stopped
     networks:
       - internal
     volumes:
       - whatsapp-sessions:/app/auth_sessions
+    deploy:
+      restart_policy:
+        condition: any
 
   api:
     image: systemagt-api:latest
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: systemagt-api
     restart: unless-stopped
     networks:
       - internal
@@ -56,13 +59,15 @@ services:
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/data:/app/data
+    deploy:
+      restart_policy:
+        condition: any
 
   frontend:
     image: systemagt-frontend:latest
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: systemagt-frontend
     restart: unless-stopped
     networks:
       - internal
@@ -77,6 +82,9 @@ services:
       - "traefik.http.routers.systemagt.tls=true"
       - "traefik.http.routers.systemagt.tls.certresolver=letsencrypt"
       - "traefik.http.services.systemagt.loadbalancer.server.port=80"
+    deploy:
+      restart_policy:
+        condition: any
 
 volumes:
   postgres-data:
@@ -85,7 +93,8 @@ volumes:
 networks:
   internal:
     name: systemagt-internal
-    driver: bridge
+    driver: overlay
+    attachable: true
 
   dokploy-network:
     external: true
