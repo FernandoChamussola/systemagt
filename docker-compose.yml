@@ -14,10 +14,23 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./backups:/backups
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-systemagt_user} -d ${POSTGRES_DB:-systemagt_db}"]
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-systemagt_user} -d ${POSTGRES_DB:-systemagt_db}
       interval: 10s
       timeout: 5s
       retries: 5
+
+  whatsapp:
+    build:
+      context: ./wts
+      dockerfile: Dockerfile
+    container_name: systemagt-whatsapp
+    restart: unless-stopped
+    networks:
+      - internal
+    volumes:
+      - whatsapp-sessions:/app/auth_sessions
 
   api:
     build:
@@ -33,22 +46,14 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       PORT: 3000
       WHATSAPP_API_URL: http://whatsapp:3002/send
-      EMAIL_USER: ${EMAIL_USER}
-      EMAIL_APP_PASSWORD: ${EMAIL_APP_PASSWORD}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_APP_PASSWORD: ${EMAIL_APP_PASSWORD:-}
     depends_on:
-      postgres:
-        condition: service_healthy
-      whatsapp:
-        condition: service_healthy
+      - postgres
+      - whatsapp
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/data:/app/data
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
 
   frontend:
     build:
@@ -60,8 +65,7 @@ services:
       - internal
       - dokploy-network
     depends_on:
-      api:
-        condition: service_healthy
+      - api
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=dokploy-network"
@@ -70,23 +74,6 @@ services:
       - "traefik.http.routers.systemagt.tls=true"
       - "traefik.http.routers.systemagt.tls.certresolver=letsencrypt"
       - "traefik.http.services.systemagt.loadbalancer.server.port=80"
-
-  whatsapp:
-    build:
-      context: ./wts
-      dockerfile: Dockerfile
-    container_name: systemagt-whatsapp
-    restart: unless-stopped
-    networks:
-      - internal
-    volumes:
-      - whatsapp-sessions:/app/auth_sessions
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3002/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
 
 volumes:
   postgres-data:
